@@ -31,7 +31,21 @@ Google Cloud suits Skyload: incoming downloads are free, and [traffic from a VM 
 
    To change the defaults, set variables in front, e.g. `REGION=europe-west3 DISK_GB=200 bash skyload/deploy/gcp-create-vm.sh`.
 
-### Option B: another VPS provider
+### Option B: Oracle Cloud Always Free (no monthly cost)
+
+Oracle's Always Free tier includes an Arm VM (up to 2 OCPUs and 12 GB RAM), 200 GB of disk and 10 TB of outbound traffic a month, which is enough for Skyload. Skyload's Docker image builds on Arm as is. Things to get right:
+
+1. **Home region.** You choose it at sign-up and can't change it, and free VMs only run there. Pick one near you that isn't too busy.
+2. **Create the VM:** *Compute → Instances → Create instance*. Image: **Canonical Ubuntu 24.04**. Shape: **Ampere → VM.Standard.A1.Flex, 2 OCPUs, 12 GB**. Boot volume: tick *Specify a custom boot volume size* and enter **150 GB**. Save the SSH private key it offers. If you get *Out of host capacity*, try another availability domain or try again later.
+3. **Open the ports in Oracle's firewall:** on the instance page, click the subnet, then its **Default Security List → Add Ingress Rules**, source `0.0.0.0/0`:
+   - TCP, destination ports `80,443,6881`
+   - UDP, destination ports `443,6881`
+4. **The VM's own firewall** also blocks those ports on Oracle's Ubuntu image. `deploy/install.sh` opens them for you.
+5. Connect with `ssh -i your-key.key ubuntu@YOUR_IP` and continue at [step 2](#2-point-a-domain-at-the-server).
+
+Oracle may reclaim an Always Free VM that stays idle (under 20% CPU, network and memory use) for 7 days. Oracle suggests upgrading to *Pay As You Go* when free capacity runs out, and users report that upgraded accounts aren't reclaimed for idling (Oracle doesn't state this). You still aren't charged while you stay within the free limits, but set a budget alert first.
+
+### Option C: another VPS provider
 
 **Requirements:** Ubuntu 24.04 (or Debian 12), at least 2 CPU cores, 4 GB RAM, and as much disk as the largest torrents you want to allow (100 GB or more is a good start). Prefer plans with generous or unmetered bandwidth, since every download comes in and then goes out again to Google.
 

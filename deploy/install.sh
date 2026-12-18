@@ -117,6 +117,34 @@ if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
   ufw allow 6881 >/dev/null
 fi
 
+# Oracle Cloud's Ubuntu images ship iptables rules (saved in /etc/iptables/rules.v4)
+# that reject every incoming port except SSH. Add our ports before the REJECT line,
+# both live and in the saved file so they survive a reboot. We edit the file rather
+# than run `netfilter-persistent save`, which would also save Docker's own rules.
+rules=/etc/iptables/rules.v4
+if [ -f "$rules" ] && grep -qE '^-A INPUT .*-j REJECT' "$rules" && ! grep -q -- '--dport 6881' "$rules"; then
+  say "Opening ports 80, 443 and 6881 in iptables (Oracle Cloud images block them by default)"
+  oci_rules=(
+    "-p tcp -m state --state NEW -m tcp --dport 80 -j ACCEPT"
+    "-p tcp -m state --state NEW -m tcp --dport 443 -j ACCEPT"
+    "-p udp -m udp --dport 443 -j ACCEPT"
+    "-p tcp -m state --state NEW -m tcp --dport 6881 -j ACCEPT"
+    "-p udp -m udp --dport 6881 -j ACCEPT"
+  )
+  cp "$rules" "$rules.before-skyload"
+  insert=""
+  for r in "${oci_rules[@]}"; do insert+="-A INPUT $r\n"; done
+  awk -v add="$insert" '!done && /^-A INPUT .*-j REJECT/ { printf "%s", add; done=1 } { print }' \
+    "$rules.before-skyload" >"$rules"
+  # Live: insert just above the first REJECT rule in INPUT.
+  pos=$(iptables -L INPUT --line-numbers -n | awk '$2=="REJECT" {print $1; exit}')
+  for r in "${oci_rules[@]}"; do
+    # shellcheck disable=SC2086
+    iptables -C INPUT $r 2>/dev/null || iptables -I INPUT "${pos:-1}" $r
+  done
+  warn "Also open these ports in Oracle Cloud: VCN -> Security Lists -> Ingress rules (see DEPLOY.md)."
+fi
+
 # ── Start ────────────────────────────────────────────────────────────────────
 say "Building and starting Skyload (the first build takes a few minutes)"
 docker compose up -d --build

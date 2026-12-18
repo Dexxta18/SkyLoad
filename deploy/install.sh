@@ -122,7 +122,7 @@ fi
 # both live and in the saved file so they survive a reboot. We edit the file rather
 # than run `netfilter-persistent save`, which would also save Docker's own rules.
 rules=/etc/iptables/rules.v4
-if [ -f "$rules" ] && grep -qE '^-A INPUT .*-j REJECT' "$rules" && ! grep -q -- '--dport 6881' "$rules"; then
+if [ -f "$rules" ] && grep -qE '^-A INPUT .*-j REJECT' "$rules" && ! grep -qE 'dports? [0-9,:]*6881' "$rules"; then
   say "Opening ports 80, 443 and 6881 in iptables (Oracle Cloud images block them by default)"
   oci_rules=(
     "-p tcp -m state --state NEW -m tcp --dport 80 -j ACCEPT"
